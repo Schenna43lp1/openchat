@@ -29,4 +29,6 @@ go.work.sum
 # Editor and tools
 .idea/
 .vscode/
-.claude
+# Claude Code: settings.json, agents and commands are shared, the rest stays local
+.claude/worktrees/
+.claude/settings.local.json
