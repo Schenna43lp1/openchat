@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -40,11 +41,20 @@ const (
 	healthTimeout = 2 * time.Second
 )
 
+// KeyStore holds the keys for end-to-end encryption. *store.Store implements it.
+type KeyStore interface {
+	InstanceID(ctx context.Context) ([]byte, error)
+	CurrentKey(ctx context.Context, userID int64) (store.UserKey, error)
+	CurrentKeyByName(ctx context.Context, name string) (store.User, store.UserKey, error)
+	AddKey(ctx context.Context, k store.UserKey, checkedHash string) (store.UserKey, error)
+}
+
 // Options are the dependencies and settings of the handler.
 type Options struct {
 	Auth   *auth.Service
 	Hub    *chat.Hub
 	Health func(context.Context) error
+	Keys   KeyStore
 	Logger *slog.Logger
 
 	AllowRegistration bool
@@ -62,10 +72,16 @@ type server struct {
 	connections   *connectionLimiter
 	registrations *rateLimiter
 	messages      *rateLimiter
+	confirmations *rateLimiter
+	passwordWork  *rateLimiter
+	keyWrites     *rateLimiter
 }
 
 // New returns the handler of the whole application.
 func New(options Options) (http.Handler, error) {
+	if options.Keys == nil {
+		return nil, errors.New("web: Options.Keys is required")
+	}
 	s := &server{
 		Options:       options,
 		pages:         make(map[string]*template.Template),
@@ -74,10 +90,13 @@ func New(options Options) (http.Handler, error) {
 		connections:   newConnectionLimiter(),
 		registrations: newRateLimiter(registrationBurst, registrationInterval),
 		messages:      newRateLimiter(messageBurst, messageInterval),
+		confirmations: newRateLimiter(confirmationBurst, confirmationInterval),
+		passwordWork:  newRateLimiter(passwordWorkBurst, passwordWorkInterval),
+		keyWrites:     newRateLimiter(keyWriteBurst, keyWriteInterval),
 	}
 	s.upgrader = websocket.Upgrader{ReadBufferSize: 1024, WriteBufferSize: 1024, CheckOrigin: s.checkOrigin}
 
-	for _, name := range []string{"chat", "login", "admin"} {
+	for _, name := range []string{"chat", "login", "admin", "account", "issue", "user"} {
 		page, err := template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse template %s: %w", name, err)
@@ -95,6 +114,13 @@ func New(options Options) (http.Handler, error) {
 	mux.Handle("GET /session", s.authRequired(http.HandlerFunc(sessionCheck)))
 	mux.Handle("/ws", s.authRequired(http.HandlerFunc(s.webSocket)))
 	mux.Handle("/admin/users", s.authRequired(staffRequired(http.HandlerFunc(s.adminUsers))))
+	mux.Handle("/admin/users/{id}", s.authRequired(staffRequired(http.HandlerFunc(s.adminUser))))
+	mux.Handle("/admin/users/new", s.authRequired(adminRequired(http.HandlerFunc(s.newAccount))))
+	mux.Handle("/admin/users/{id}/password", s.authRequired(adminRequired(http.HandlerFunc(s.resetPassword))))
+	mux.Handle(passwordPath, s.authRequired(http.HandlerFunc(s.changePassword)))
+	mux.Handle(keyPath, s.authRequired(http.HandlerFunc(s.accountKey)))
+	mux.Handle("POST "+keyUnlockPath, s.authRequired(http.HandlerFunc(s.unlockKey)))
+	mux.Handle("GET /keys/{name}", s.authRequired(http.HandlerFunc(s.publicKey)))
 	mux.HandleFunc("/login", s.login)
 	mux.HandleFunc("/logout", s.logout)
 	mux.HandleFunc("GET /healthz", s.health)

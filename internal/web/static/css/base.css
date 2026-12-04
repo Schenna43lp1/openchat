@@ -90,11 +90,16 @@ textarea,
 input,
 select {
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--radius-soft);
   background: #111825;
   color: var(--text);
   outline: none;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 input {
@@ -124,6 +129,34 @@ select:focus {
 .account-link:hover,
 .text-link:hover {
   color: var(--accent-strong);
+}
+
+.button-link {
+  display: grid;
+  place-items: center;
+  min-height: 2.8rem;
+  border-radius: var(--radius-soft);
+  background: var(--accent);
+  color: #04110c;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.button-link:hover {
+  background: var(--accent-strong);
+}
+
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  margin-left: 0.35rem;
+  color: var(--muted);
+  text-underline-offset: 0.2em;
+}
+
+.header-link:hover {
+  color: var(--text);
 }
 
 footer {

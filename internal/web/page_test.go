@@ -18,9 +18,12 @@ func TestRenderedPages(t *testing.T) {
 		want         []string
 	}{
 		{"/login", "", []string{"<title>Login | Open chat</title>", `name="password"`}},
-		{"/", admin, []string{"<title>Open chat</title>", `data-chat-scope="public"`, `id="splashScreen"`}},
-		{"/direct", admin, []string{"Direkt-Chat</h1>", `data-chat-scope="direct"`, `id="directTarget"`}},
-		{"/admin/users", admin, []string{"<title>Benutzer | Open chat</title>", `<option value="admin" selected>`}},
+		{"/", admin, []string{"<title>Open chat</title>", `data-chat-scope="public"`, `id="splashScreen"`,
+			`aria-label="Nachricht an den oeffentlichen Chat"`}},
+		{"/direct", admin, []string{"Direkt-Chat</h1>", `data-chat-scope="direct"`, `id="directTarget"`,
+			`aria-label="Direktnachricht"`}},
+		{"/admin/users", admin, []string{"<title>Benutzer | Open chat</title>", `data-user="admin"`}},
+		{userPath(a.account("admin")), admin, []string{"<title>Konto verwalten | Open chat</title>", `value="admin" checked`}},
 	} {
 		res, body := a.send(http.MethodGet, tc.path, "", map[string]string{"Cookie": tc.cookie})
 		if res.StatusCode != http.StatusOK {
@@ -34,6 +37,10 @@ func TestRenderedPages(t *testing.T) {
 			if !strings.Contains(body, part) {
 				t.Errorf("%s: lacks %s", tc.path, part)
 			}
+		}
+		formatter, client := strings.Index(body, "/static/time.js"), strings.Index(body, "/static/app.js")
+		if formatter < 0 || (client >= 0 && client < formatter) {
+			t.Errorf("%s: time.js has to run before app.js", tc.path)
 		}
 		if script := strings.Index(body, "app.js"); script >= 0 && script < strings.Index(body, `id="toastStack"`) {
 			t.Errorf("%s: script runs before the toast area exists", tc.path)

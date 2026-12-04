@@ -70,7 +70,7 @@ func launchTestApp(t *testing.T, dir string, options Options, serve func(http.Ha
 		t.Fatal(err)
 	}
 	hub := chat.NewHub(db, options.Logger)
-	options.Auth, options.Hub, options.Health = service, hub, db.Ping
+	options.Auth, options.Hub, options.Health, options.Keys = service, hub, db.Ping, db
 	handler, err := New(options)
 	if err != nil {
 		t.Fatal(err)
@@ -294,11 +294,7 @@ func (u *testUsers) SetRole(name string, role store.Role) error {
 }
 
 func (u *testUsers) SetBanned(name string, banned bool) error {
-	if user, ok := u.Find(name); ok && user.Banned == banned {
-		return nil
-	}
-	_, err := u.auth.ToggleBan(u.t.Context(), operator, name)
-	return err
+	return u.auth.SetBanned(u.t.Context(), operator, name, banned)
 }
 
 type testSessions struct {
