@@ -14,7 +14,6 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // database driver
-
 )
 
 // Errors that callers handle.
